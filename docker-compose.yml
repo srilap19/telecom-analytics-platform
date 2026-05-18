@@ -1,0 +1,62 @@
+services:
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: telecom-postgres
+
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: telecomdb
+
+    ports:
+      - "5432:5432"
+
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.1.7
+    container_name: telecom-redpanda
+
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:29092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:29092,external://localhost:9092
+
+    ports:
+      - "9092:9092"
+      - "29092:29092"  
+  spark:
+    build: ./spark
+    container_name: telecom-spark
+
+    volumes:
+      - ./spark:/app
+
+    working_dir: /app
+
+    command: tail -f /dev/null
+
+    depends_on:
+      - redpanda
+      - postgres
+
+  producer:
+    build: ./producer
+    container_name: telecom-producer
+
+    volumes:
+      - ./producer:/app
+
+    working_dir: /app
+
+    command: python cdr_producer.py
+
+    depends_on:
+      - redpanda
